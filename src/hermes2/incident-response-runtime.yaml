@@ -144,7 +144,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: hermes
-          image: nousresearch/hermes-agent:main@sha256:a8a528a5ad1cee0362dc85814862811d428ac0a461030d4de9a3796a7bb9a802
+          image: nousresearch/hermes-agent:main@sha256:a803f96fa6136d296360cf31fc30595faf587756ec90ea7a0cd9d47d966f829f
           imagePullPolicy: IfNotPresent
           args: ["gateway", "run"]
           env:
