@@ -19,9 +19,7 @@ metadata:
   labels:
     app: inmo-extractor
 spec:
-  # SUSPENDED until the first-time setup in README.md is done (image published,
-  # Drive folder created and its ID set below). Then set this to false.
-  suspend: true
+  suspend: false
   # Every day at 06:00 Argentina time.
   schedule: "0 6 * * *"
   timeZone: America/Argentina/Buenos_Aires
