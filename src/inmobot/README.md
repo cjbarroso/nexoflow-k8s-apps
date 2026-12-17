@@ -20,6 +20,8 @@ Own namespace **`inmobot`**. Argo CD syncs `src/inmobot` automatically (app
 - Egress: DNS + public 443/80 only, private ranges excluded (the bot opens
   links customers send, so this is also the SSRF backstop).
 - Runs as UID/GID 1000, read-only root filesystem, no service account token.
+- `TZ=America/Argentina/Buenos_Aires`: CRM dates and log timestamps are in
+  local time, not UTC.
 
 ## Files
 

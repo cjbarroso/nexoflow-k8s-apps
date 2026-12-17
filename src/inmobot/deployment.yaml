@@ -76,6 +76,10 @@ spec:
               value: "1oA7stzF2bYEw9JEuJy_5m_Cl6fachRvclyKWaPAS880"
             - name: LOG_LEVEL
               value: INFO
+            # The bot stamps CRM rows with the local date. Without this the
+            # pod runs in UTC and evening contacts get the next day's date.
+            - name: TZ
+              value: America/Argentina/Buenos_Aires
           volumeMounts:
             - name: gdrive
               mountPath: /secrets/google
