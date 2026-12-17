@@ -78,6 +78,12 @@ spec:
             # Replaces the prompts/assistant.md baked into the image.
             - name: GOOGLE_PROMPT_FILE_ID
               value: "1N1mA82g5zggq5JGpSe9P58pkir5HkuHDHixlw_v-rjc"
+            # Telegram user IDs allowed to use the admin commands (/admin,
+            # /status, /fields, /prompt, /reindex), separated by commas. They
+            # are also told when the prompt or the Fields tab changes or
+            # breaks. Anyone can get their own ID by sending the bot /whoami.
+            - name: ADMIN_TELEGRAM_IDS
+              value: "1142335836"
             - name: LOG_LEVEL
               value: INFO
             # The bot stamps CRM rows with the local date. Without this the
