@@ -15,7 +15,6 @@ spec:
     path: src/monica
     targetRevision: master
     directory:
-      recurse: false
       # The template contains plaintext placeholders and must never be synced.
       exclude: '*.example.yaml'
   destination:
