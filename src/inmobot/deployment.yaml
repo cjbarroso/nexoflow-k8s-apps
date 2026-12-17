@@ -52,7 +52,7 @@ spec:
           # cjbarroso/inmobot "Build and push Docker image" workflow. To
           # upgrade: push to main there, wait for the workflow, then replace
           # the SHA here with the new commit's and push to master.
-          image: ghcr.io/cjbarroso/inmobot:sha-16f3efa6d16df90a8c179011649211c329683252
+          image: ghcr.io/cjbarroso/inmobot:sha-d39b01ab43686416f9739841ffedfb3e77a1f418
           imagePullPolicy: IfNotPresent
           env:
             - name: TELEGRAM_BOT_TOKEN
@@ -74,6 +74,10 @@ spec:
             # secret; must be shared with the service account as Editor.
             - name: GOOGLE_CRM_SHEET_ID
               value: "1oA7stzF2bYEw9JEuJy_5m_Cl6fachRvclyKWaPAS880"
+            # Google Doc with the bot's instructions, kept next to the CRM sheet.
+            # Replaces the prompts/assistant.md baked into the image.
+            - name: GOOGLE_PROMPT_FILE_ID
+              value: "1N1mA82g5zggq5JGpSe9P58pkir5HkuHDHixlw_v-rjc"
             - name: LOG_LEVEL
               value: INFO
             # The bot stamps CRM rows with the local date. Without this the
