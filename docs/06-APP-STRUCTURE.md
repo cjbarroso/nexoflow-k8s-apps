@@ -129,6 +129,11 @@ spec:
         exclude: '*.example.yaml'        # keep templates out of sync
 ```
 
+### Notes on `directory`
+
+- **Never write `recurse: false`** in an Application. It is the default, and Argo CD drops it when it writes the spec back, so `root` sees the app as drifted and re-applies it on every self-heal cycle (root stays OutOfSync forever).
+- Add a `directory:` block only when it carries a real setting, such as `exclude`. For a plain `src/<app-name>` source with nothing to exclude, leave `directory:` out entirely.
+
 ### Notes on ServerSideApply
 
 - **Do NOT use** `ServerSideApply=true` when the app includes CNPG Cluster resources. CNPG's webhook defaults fields that SSA attributes to Argo's field manager, causing permanent OutOfSync. Use client-side apply (omit the flag) — it diffs via `last-applied-` annotation and ignores live-only defaults.
@@ -387,6 +392,7 @@ jobs:
 | **GHCR package is private** → `401 Unauthorized` or `not found` | Keep the package **private**, and ensure the `github-auth` imagePullSecret exists in the app's namespace. On first deploy, copy it from an existing namespace if the new namespace doesn't have it. |
 | **PowerShell `>` creates UTF-16 files** → YAML validation fails | Use `[System.IO.File]::WriteAllText($path, $content, [System.Text.Encoding]::UTF8)` instead of `>` redirect. Or convert to UTF-8 with `Set-Content -Encoding UTF8`. |
 | **SealedSecrets written with wrong encoding** → `check-yaml` hook fails | The `end-of-file-fixer` pre-commit hook usually fixes this automatically on `git add`. Always let hooks run before pushing. |
+| **`directory.recurse: false` = `root` permanently OutOfSync** | Don't set it (it's the default). Argo strips it from the live Application and `root` re-applies it in a loop. Omit the field, and omit `directory:` altogether if it would be empty. |
 | **CNPG + ServerSideApply = permanent OutOfSync** | Omit `ServerSideApply=true` for apps that include CNPG Cluster resources. |
 | **`.github/workflows/` can't be modified via REST API** | The regular Contents API returns 404 for files under `.github/workflows/`. Use git push (SSH or PAT with `workflow` scope) instead. |
 | **PATCH on git refs requires Accept header** | Always add `-H "Accept: application/vnd.github+json"` when modifying refs via `gh api`. |

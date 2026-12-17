@@ -20,6 +20,10 @@ historical files contain plaintext credentials that must be treated as burned
    - **CNPG Clusters with ServerSideApply**: webhook defaults inject fields that
      cause a permanent diff. Fix: disable SSA for that app (remove
      `ServerSideApply=true` from the sync options).
+   - **`root` OutOfSync on a child Application**: the app's `app.yaml` sets
+     `directory.recurse: false`. Argo drops that default from the live spec,
+     so `root` re-applies it in a loop. Fix: remove the field (and the
+     `directory:` block if nothing else is in it).
    - **Helm chart upgrade changed defaults**: compare rendered manifests with
      `helm template` locally.
    - **Resource excluded from sync**: verify the `exclude` glob in the
