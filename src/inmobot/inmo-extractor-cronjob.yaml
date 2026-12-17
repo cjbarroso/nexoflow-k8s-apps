@@ -1,0 +1,118 @@
+# Daily scraper (repo cjbarroso/inmo-extractor). Playwright/Chromium reads the
+# agent's published properties from the portals listed in the image's
+# sources.yaml (today: RE/MAX) and keeps one Markdown document per property in
+# a Google Drive folder that inmobot reads as reference documents.
+#
+# Lives in the inmobot namespace on purpose: it reuses the bot's Google key
+# (Secret inmobot-gdrive, from Vault) and the GHCR pull secret, so it needs no
+# Vault or secret bootstrap of its own.
+#
+# Run it by hand:
+#   kubectl --context nexoflow-cf -n inmobot create job inmo-extractor-$(date +%Y%m%d-%H%M) \
+#     --from=cronjob/inmo-extractor
+# (see README.md, "inmo-extractor").
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: inmo-extractor
+  namespace: inmobot
+  labels:
+    app: inmo-extractor
+spec:
+  # SUSPENDED until the first-time setup in README.md is done (image published,
+  # Drive folder created and its ID set below). Then set this to false.
+  suspend: true
+  # Every day at 06:00 Argentina time.
+  schedule: "0 6 * * *"
+  timeZone: America/Argentina/Buenos_Aires
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      # One retry: a portal hiccup often clears on a second run, and a run is
+      # safe to repeat (unchanged documents are not rewritten).
+      backoffLimit: 1
+      activeDeadlineSeconds: 3600
+      ttlSecondsAfterFinished: 604800
+      template:
+        metadata:
+          labels:
+            app: inmo-extractor
+            logs.cjbarroso.com/collect: "true"
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          imagePullSecrets:
+            - name: github-auth
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 1000
+            runAsNonRoot: true
+            fsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          volumes:
+            - name: gdrive
+              secret:
+                secretName: inmobot-gdrive
+                defaultMode: 0440
+            # Chromium's profile and cache, Xvfb's lock files, and the
+            # screenshot + HTML saved when a page fails (HOME=/tmp in the image).
+            - name: tmp
+              emptyDir:
+                sizeLimit: 1Gi
+            # Chromium needs a larger /dev/shm than the 64Mi default or it crashes.
+            - name: dshm
+              emptyDir:
+                medium: Memory
+                sizeLimit: 512Mi
+          containers:
+            - name: extractor
+              # Pinned to the immutable sha-<commit> tag published by the
+              # cjbarroso/inmo-extractor "Build and push Docker image"
+              # workflow. To upgrade: push to main there, wait for the
+              # workflow, then replace the SHA here and push to master.
+              image: ghcr.io/cjbarroso/inmo-extractor:sha-86b9d0f11d79911a5214b411703176644e075bb8
+              imagePullPolicy: IfNotPresent
+              env:
+                - name: GOOGLE_SERVICE_ACCOUNT_FILE
+                  value: /secrets/google/sa-key.json
+                # Drive folder the property documents are written to. NOT a
+                # secret. It must be shared as Editor with the service account
+                # (or with GOOGLE_IMPERSONATE_USER). Recommended: a subfolder
+                # of the bot's reference folder, so the bot reads the documents.
+                - name: GOOGLE_DRIVE_FOLDER_ID
+                  value: "REPLACE_WITH_DRIVE_FOLDER_ID"
+                # Domain-wide delegation: the Workspace user the service
+                # account acts as. Needed only if Google refuses to create
+                # files with "Service Accounts do not have storage quota".
+                - name: GOOGLE_IMPERSONATE_USER
+                  value: ""
+                - name: LOG_LEVEL
+                  value: INFO
+                - name: TZ
+                  value: America/Argentina/Buenos_Aires
+              volumeMounts:
+                - name: gdrive
+                  mountPath: /secrets/google
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+                - name: dshm
+                  mountPath: /dev/shm
+              resources:
+                requests:
+                  cpu: 250m
+                  memory: 512Mi
+                limits:
+                  cpu: "1"
+                  memory: 2Gi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+                seccompProfile:
+                  type: RuntimeDefault

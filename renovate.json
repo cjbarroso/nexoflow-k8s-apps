@@ -15,8 +15,8 @@
       "enabled": false
     },
     {
-      "description": "inmobot is a private image pinned to a git-SHA tag by its own deploy flow (see src/inmobot/README.md) — Renovate cannot read it and must not touch it.",
-      "matchPackageNames": ["ghcr.io/cjbarroso/inmobot"],
+      "description": "inmobot and inmo-extractor are private images pinned to a git-SHA tag by their own deploy flow (see src/inmobot/README.md) — Renovate cannot read them and must not touch them.",
+      "matchPackageNames": ["ghcr.io/cjbarroso/inmobot", "ghcr.io/cjbarroso/inmo-extractor"],
       "enabled": false
     },
     {

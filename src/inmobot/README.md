@@ -28,7 +28,8 @@ Own namespace **`inmobot`**. Argo CD syncs `src/inmobot` automatically (app
 | File | What it is |
 |---|---|
 | `deployment.yaml` | The bot. Image pinned to a `sha-<commit>` tag. Non-secret settings (model, Drive folder ID, CRM sheet ID) are plain env vars here. |
-| `networkpolicies.yaml` | Namespace (PSS labels), default-deny, and the egress allowance. |
+| `networkpolicies.yaml` | Namespace (PSS labels), default-deny, and the egress allowances (bot and inmo-extractor). |
+| `inmo-extractor-cronjob.yaml` | Daily scraper that writes property documents to Drive. See [inmo-extractor](#inmo-extractor--daily-property-scraper). |
 | `vault-secrets.yaml` | VSO stack: `vault-ca`, `VaultConnection`, `VaultAuth`, and the two `VaultStaticSecret`s. |
 
 ## Secrets (Vault)
@@ -122,3 +123,56 @@ sharing the new folder/sheet with the service account.
 
 **Everything in the reference folder can be quoted to customers.** Keep the CRM
 and anything private out of it.
+
+## inmo-extractor — daily property scraper
+
+A `CronJob` in this namespace (code + image: repo `cjbarroso/inmo-extractor`).
+Every day at 06:00 it opens Chromium (Playwright), reads the properties the
+agent has published on the portals listed in the image's `sources.yaml`
+(today: RE/MAX) and keeps **one Markdown document per property** in a Drive
+folder. New listings get a document, changed ones are updated, unchanged ones
+are not touched, and listings no longer published go to Drive's trash.
+
+It shares the bot's Google key (`inmobot-gdrive`) and the `github-auth` pull
+secret, so it has no Vault resources of its own. Non-root (UID 1000),
+read-only root filesystem, no service account token; egress is DNS + public
+443/80 (`inmo-extractor-egress`).
+
+### First-time setup
+
+The CronJob ships **suspended**. To turn it on:
+
+1. Push `cjbarroso/inmo-extractor` to `main` and wait for its "Build and push
+   Docker image" workflow. Put that commit's SHA in the `image:` line.
+2. The token inside `github-auth` must be able to read
+   `ghcr.io/cjbarroso/inmo-extractor` (the package is private).
+3. In Drive, create the target folder (recommended: a subfolder of the bot's
+   reference folder, so the bot reads the documents) and share it with the
+   service account as **Editor**. Put its ID in `GOOGLE_DRIVE_FOLDER_ID`.
+4. Set `suspend: false`, commit, push to `master`.
+5. Run it once by hand (below) and read the log. If it ends with
+   `Service Accounts do not have storage quota`, set
+   `GOOGLE_IMPERSONATE_USER` to a Workspace user who can edit the folder and
+   grant the service account domain-wide delegation for the scope
+   `https://www.googleapis.com/auth/drive` in the Admin console.
+
+**Everything in the bot's reference folder can be quoted to customers.**
+
+### Run it on demand
+
+```bash
+K="kubectl --context nexoflow-cf -n inmobot"
+$K create job inmo-extractor-$(date +%Y%m%d-%H%M) --from=cronjob/inmo-extractor
+$K get jobs -l app=inmo-extractor
+$K logs -f -l app=inmo-extractor --tail=100
+```
+
+A good run logs `Drive folder: <name>`, `remax: N properties read, 0 errors`
+and `Drive: N created, N updated, N unchanged, N trashed`, and the Job ends
+`Complete`. The Job fails (exit 1) if a site could not be read completely or
+a document could not be written; in that case nothing is trashed.
+
+### Changing what it reads
+
+The agent pages are in `sources.yaml` in the `cjbarroso/inmo-extractor` repo,
+baked into the image: edit there, push, then bump the image SHA here.
