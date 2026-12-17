@@ -84,7 +84,7 @@ spec:
                 # (or with GOOGLE_IMPERSONATE_USER). Recommended: a subfolder
                 # of the bot's reference folder, so the bot reads the documents.
                 - name: GOOGLE_DRIVE_FOLDER_ID
-                  value: "REPLACE_WITH_DRIVE_FOLDER_ID"
+                  value: "1Tqx1qfke89pK7eLDRgUS2iwQgf96BEjd"
                 # Domain-wide delegation: the Workspace user the service
                 # account acts as. Needed only if Google refuses to create
                 # files with "Service Accounts do not have storage quota".
