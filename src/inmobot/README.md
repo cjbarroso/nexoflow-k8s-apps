@@ -127,10 +127,12 @@ and anything private out of it.
 ## inmo-extractor — daily property scraper
 
 A `CronJob` in this namespace (code + image: repo `cjbarroso/inmo-extractor`).
-Every day at 06:00 it opens Chromium (Playwright), reads the properties the
-agent has published on the portals listed in the image's `sources.yaml`
-(today: RE/MAX) and keeps **one Markdown document per property** in a Drive
-folder. New listings get a document, changed ones are updated, unchanged ones
+Every day at 06:00 it opens Chromium (Playwright), reads the properties
+published on the pages listed in the image's `sources.yaml` and keeps **one
+Markdown document per property** in a Drive folder. Today that is RE/MAX: the
+whole Confluencia office plus every RE/MAX listing in Neuquén, Cipolletti,
+General Fernández Oro and Allen, about 1,200 properties. Links in the
+documents carry the agent's referral (`?associate=`). New listings get a document, changed ones are updated, unchanged ones
 are not touched, and listings no longer published go to Drive's trash.
 
 It shares the bot's Google key (`inmobot-gdrive`) and the `github-auth` pull
@@ -174,10 +176,11 @@ $K logs -f -l app=inmo-extractor --tail=100
 
 A good run logs `Drive folder: <name>`, `remax: N properties read, 0 errors`
 and `Drive: N created, N updated, N unchanged, N trashed`, and the Job ends
-`Complete`. The Job fails (exit 1) if a site could not be read completely or
+`Complete`. It takes about 15 minutes; a run that has to write most documents
+(the first one, or after the sources change) takes up to an hour. The Job fails (exit 1) if a site could not be read completely or
 a document could not be written; in that case nothing is trashed.
 
 ### Changing what it reads
 
-The agent pages are in `sources.yaml` in the `cjbarroso/inmo-extractor` repo,
+The pages to read (agents, offices, searches by place) are in `sources.yaml` in the `cjbarroso/inmo-extractor` repo,
 baked into the image: edit there, push, then bump the image SHA here.
