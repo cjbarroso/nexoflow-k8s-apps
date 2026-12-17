@@ -140,7 +140,8 @@ read-only root filesystem, no service account token; egress is DNS + public
 
 ### First-time setup
 
-The CronJob ships **suspended**. To turn it on:
+Already done for the current image, folder and user; kept as the checklist
+for setting it up again. `suspend: true` in the CronJob pauses the daily run:
 
 1. Push `cjbarroso/inmo-extractor` to `main` and wait for its "Build and push
    Docker image" workflow. Put that commit's SHA in the `image:` line.
@@ -149,8 +150,8 @@ The CronJob ships **suspended**. To turn it on:
 3. In Drive, create the target folder (recommended: a subfolder of the bot's
    reference folder, so the bot reads the documents) and share it with the
    service account as **Editor**. Put its ID in `GOOGLE_DRIVE_FOLDER_ID`.
-4. Set `suspend: false`, commit, push to `master`.
-5. Run it once by hand (below) and read the log.
+4. Run it once by hand (below) and read the log.
+5. Set `suspend: false`, commit, push to `master`.
 
 Creating files needs **domain-wide delegation**: a service account has no
 storage quota of its own (`Service Accounts do not have storage quota`), so it
