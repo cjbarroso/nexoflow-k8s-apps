@@ -52,15 +52,20 @@ spec:
           # cjbarroso/inmobot "Build and push Docker image" workflow. To
           # upgrade: push to main there, wait for the workflow, then replace
           # the SHA here with the new commit's and push to master.
-          image: ghcr.io/cjbarroso/inmobot:sha-d39b01ab43686416f9739841ffedfb3e77a1f418
+          image: ghcr.io/cjbarroso/inmobot:sha-a648f2e4cc917b8fec07a7d9979726cfdff0822d
           imagePullPolicy: IfNotPresent
           env:
             - name: TELEGRAM_BOT_TOKEN
               valueFrom: { secretKeyRef: { name: inmobot-secrets, key: TELEGRAM_BOT_TOKEN } }
             - name: OPENAI_API_KEY
               valueFrom: { secretKeyRef: { name: inmobot-secrets, key: OPENAI_API_KEY } }
+            # Chat model: what customers talk to.
             - name: OPENAI_MODEL
-              value: gpt-6.2-sol
+              value: gpt-6.1-terra
+            # Reads each property document once to note its data (price,
+            # bedrooms...). Easy work, so the cheapest model does it.
+            - name: OPENAI_EXTRACTION_MODEL
+              value: gpt-6-luna
             - name: OPENAI_REASONING_EFFORT
               value: low
             - name: GOOGLE_SERVICE_ACCOUNT_FILE
