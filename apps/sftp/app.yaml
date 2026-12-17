@@ -10,7 +10,6 @@ spec:
     path: src/sftp
     targetRevision: master
     directory:
-      recurse: false
       exclude: '*.example.yaml'
   destination:
     server: https://kubernetes.default.svc

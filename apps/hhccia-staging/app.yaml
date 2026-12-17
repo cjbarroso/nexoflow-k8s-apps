@@ -10,7 +10,6 @@ spec:
     path: src/hhccia-staging
     targetRevision: master
     directory:
-      recurse: false
       # The placeholder secret template is never applied by Argo.
       exclude: 'secrets.example.yaml'
   destination:
