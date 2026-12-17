@@ -52,7 +52,7 @@ spec:
           # cjbarroso/inmobot "Build and push Docker image" workflow. To
           # upgrade: push to main there, wait for the workflow, then replace
           # the SHA here with the new commit's and push to master.
-          image: ghcr.io/cjbarroso/inmobot:sha-a648f2e4cc917b8fec07a7d9979726cfdff0822d
+          image: ghcr.io/cjbarroso/inmobot:sha-95487f981769f778f3f268e3cb9ca8fa2bf45663
           imagePullPolicy: IfNotPresent
           env:
             - name: TELEGRAM_BOT_TOKEN
