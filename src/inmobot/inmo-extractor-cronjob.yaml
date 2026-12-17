@@ -74,7 +74,7 @@ spec:
               # cjbarroso/inmo-extractor "Build and push Docker image"
               # workflow. To upgrade: push to main there, wait for the
               # workflow, then replace the SHA here and push to master.
-              image: ghcr.io/cjbarroso/inmo-extractor:sha-86b9d0f11d79911a5214b411703176644e075bb8
+              image: ghcr.io/cjbarroso/inmo-extractor:sha-b5f61bb9bc455482ecb1d5a9d4e8e29ec7b2980c
               imagePullPolicy: IfNotPresent
               env:
                 - name: GOOGLE_SERVICE_ACCOUNT_FILE
