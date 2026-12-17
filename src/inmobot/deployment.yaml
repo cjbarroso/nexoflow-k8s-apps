@@ -1,0 +1,100 @@
+# Telegram assistant bot for a real-estate agent (repo cjbarroso/inmobot).
+# Answers customers through OpenAI, records them in a Google Sheet CRM and
+# reads reference documents from a Google Drive folder.
+#
+# Stateless: the CRM is the Google Sheet and conversation history is in
+# memory, so there is no PVC. A restart only forgets open conversations.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: inmobot
+  namespace: inmobot
+  labels:
+    app: inmobot
+spec:
+  # Exactly one: Telegram allows a single long-polling consumer per bot token.
+  # Recreate (not RollingUpdate) so the old pod stops polling before the new
+  # one starts; two at once fail with "Conflict: terminated by other getUpdates".
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: inmobot
+  template:
+    metadata:
+      labels:
+        app: inmobot
+        logs.cjbarroso.com/collect: "true"
+    spec:
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: github-auth
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 30
+      volumes:
+        - name: gdrive
+          secret:
+            secretName: inmobot-gdrive
+            defaultMode: 0440
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+      containers:
+        - name: bot
+          # Pinned to the immutable sha-<commit> tag published by the
+          # cjbarroso/inmobot "Build and push Docker image" workflow. To
+          # upgrade: push to main there, wait for the workflow, then replace
+          # the SHA here with the new commit's and push to master.
+          image: ghcr.io/cjbarroso/inmobot:sha-16f3efa6d16df90a8c179011649211c329683252
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: TELEGRAM_BOT_TOKEN
+              valueFrom: { secretKeyRef: { name: inmobot-secrets, key: TELEGRAM_BOT_TOKEN } }
+            - name: OPENAI_API_KEY
+              valueFrom: { secretKeyRef: { name: inmobot-secrets, key: OPENAI_API_KEY } }
+            - name: OPENAI_MODEL
+              value: gpt-6.2-sol
+            - name: OPENAI_REASONING_EFFORT
+              value: low
+            - name: GOOGLE_SERVICE_ACCOUNT_FILE
+              value: /secrets/google/sa-key.json
+            # Drive folder with the reference documents the bot may quote to
+            # customers. NOT a secret (useless without the folder being shared
+            # with the service account), so it lives here as a plain value.
+            - name: GOOGLE_DRIVE_FOLDER_ID
+              value: "18HQ-wL9-MGPIzbc9P0abw21Ey0ZE7Yyq"
+            # The CRM Google Sheet the bot writes customers to. Also not a
+            # secret; must be shared with the service account as Editor.
+            - name: GOOGLE_CRM_SHEET_ID
+              value: "1oA7stzF2bYEw9JEuJy_5m_Cl6fachRvclyKWaPAS880"
+            - name: LOG_LEVEL
+              value: INFO
+          volumeMounts:
+            - name: gdrive
+              mountPath: /secrets/google
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+          # No probes: the bot serves no port, and it exits on a fatal error
+          # (bad token, Drive/Sheet unreachable at start), which restarts it.
+          resources:
+            requests:
+              cpu: 25m
+              memory: 192Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+            seccompProfile:
+              type: RuntimeDefault

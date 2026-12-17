@@ -1,0 +1,67 @@
+# The bot has no inbound traffic at all: it talks to Telegram by long polling,
+# so there is no Service and no Ingress. Egress is the public internet only.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: inmobot
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+  labels:
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: inmobot
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-egress
+  namespace: inmobot
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+---
+# Telegram, OpenAI and Google APIs (Drive, Sheets) are all public HTTPS. Port 80
+# is open too because the bot reads links customers send, and those may be
+# plain HTTP or redirect through it. Private/LAN ranges are carved out so a
+# customer-supplied link can never reach in-cluster or LAN services (the app
+# also refuses non-public addresses itself; this is the second layer).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: inmobot-egress
+  namespace: inmobot
+spec:
+  podSelector:
+    matchLabels: { app: inmobot }
+  policyTypes: [Egress]
+  egress:
+    # DNS to CoreDNS.
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { k8s-app: kube-dns }
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+    # HTTPS/HTTP to the public internet only (private ranges excluded).
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 169.254.0.0/16
+      ports:
+        - { protocol: TCP, port: 443 }
+        - { protocol: TCP, port: 80 }

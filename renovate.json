@@ -15,6 +15,11 @@
       "enabled": false
     },
     {
+      "description": "inmobot is a private image pinned to a git-SHA tag by its own deploy flow (see src/inmobot/README.md) — Renovate cannot read it and must not touch it.",
+      "matchPackageNames": ["ghcr.io/cjbarroso/inmobot"],
+      "enabled": false
+    },
+    {
       "description": "Group the observability chart bumps (prometheus/loki/grafana/alloy) so they can be validated together.",
       "matchManagers": ["argocd"],
       "matchPackageNames": ["prometheus", "loki", "grafana", "alloy"],

@@ -1,0 +1,25 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: inmobot
+  namespace: argocd
+spec:
+  project: inmobot
+  source:
+    repoURL: 'https://github.com/cjbarroso/nexoflow-k8s-apps.git'
+    path: src/inmobot
+    targetRevision: master
+    directory:
+      recurse: false
+      exclude: '*.example.yaml'
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: inmobot
+  syncPolicy:
+    # The deployment pins the image to a git-SHA tag — an upgrade is a tag bump
+    # in src/inmobot/deployment.yaml; Argo rolls it on sync.
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
