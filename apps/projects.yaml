@@ -188,3 +188,21 @@ spec:
   # namespaced resources.
   clusterResourceWhitelist:
     - { group: '', kind: Namespace }
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: inmobot
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  description: Telegram real-estate assistant bot (own namespace, internet egress only)
+  sourceRepos:
+    - 'https://github.com/cjbarroso/nexoflow-k8s-apps.git'
+  destinations:
+    - { server: 'https://kubernetes.default.svc', namespace: inmobot }
+  # Namespace only; the Deployment, NetworkPolicies and Vault resources are all
+  # namespaced.
+  clusterResourceWhitelist:
+    - { group: '', kind: Namespace }
