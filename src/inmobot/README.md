@@ -150,11 +150,15 @@ The CronJob ships **suspended**. To turn it on:
    reference folder, so the bot reads the documents) and share it with the
    service account as **Editor**. Put its ID in `GOOGLE_DRIVE_FOLDER_ID`.
 4. Set `suspend: false`, commit, push to `master`.
-5. Run it once by hand (below) and read the log. If it ends with
-   `Service Accounts do not have storage quota`, set
-   `GOOGLE_IMPERSONATE_USER` to a Workspace user who can edit the folder and
-   grant the service account domain-wide delegation for the scope
-   `https://www.googleapis.com/auth/drive` in the Admin console.
+5. Run it once by hand (below) and read the log.
+
+Creating files needs **domain-wide delegation**: a service account has no
+storage quota of its own (`Service Accounts do not have storage quota`), so it
+acts as `GOOGLE_IMPERSONATE_USER` (`irupebot@cjbarroso.com`), who owns the
+documents. Already set up: the service account's client ID
+`114154828700639306212` is authorised for the scope
+`https://www.googleapis.com/auth/drive` in the Admin console, and the folder
+is shared with that user as Editor. A new folder only needs that same share.
 
 **Everything in the bot's reference folder can be quoted to customers.**
 
