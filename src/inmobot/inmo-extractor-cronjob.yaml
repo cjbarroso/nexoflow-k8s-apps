@@ -1,7 +1,8 @@
 # Daily scraper (repo cjbarroso/inmo-extractor). Playwright/Chromium reads the
-# agent's published properties from the portals listed in the image's
-# sources.yaml (today: RE/MAX) and keeps one Markdown document per property in
-# a Google Drive folder that inmobot reads as reference documents.
+# properties published on the pages listed in the image's sources.yaml (today:
+# RE/MAX — the Confluencia office plus every listing in Neuquén, Cipolletti,
+# General Fernández Oro and Allen) and keeps one Markdown document per property
+# in a Google Drive folder that inmobot reads as reference documents.
 #
 # Lives in the inmobot namespace on purpose: it reuses the bot's Google key
 # (Secret inmobot-gdrive, from Vault) and the GHCR pull secret, so it needs no
@@ -32,7 +33,10 @@ spec:
       # One retry: a portal hiccup often clears on a second run, and a run is
       # safe to repeat (unchanged documents are not rewritten).
       backoffLimit: 1
-      activeDeadlineSeconds: 3600
+      # A normal day takes about 15 minutes (some 1,200 listings). The first
+      # run, or one after many changes, also writes every document to Drive at
+      # about one per second.
+      activeDeadlineSeconds: 7200
       ttlSecondsAfterFinished: 604800
       template:
         metadata:
@@ -72,7 +76,7 @@ spec:
               # cjbarroso/inmo-extractor "Build and push Docker image"
               # workflow. To upgrade: push to main there, wait for the
               # workflow, then replace the SHA here and push to master.
-              image: ghcr.io/cjbarroso/inmo-extractor:sha-b5f61bb9bc455482ecb1d5a9d4e8e29ec7b2980c
+              image: ghcr.io/cjbarroso/inmo-extractor:sha-c650506581a93722e722c481956d30abefd30ae0
               imagePullPolicy: IfNotPresent
               env:
                 - name: GOOGLE_SERVICE_ACCOUNT_FILE
