@@ -39,3 +39,61 @@ spec:
   renewBefore: 720h
   privateKey: {algorithm: ECDSA, size: 256, rotationPolicy: Always}
   issuerRef: {name: catalog-ca, kind: Issuer}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: catalog-client
+  namespace: inmobot
+spec:
+  secretName: catalog-client-tls
+  commonName: catalog-client
+  usages: [client auth, digital signature]
+  duration: 8760h
+  renewBefore: 720h
+  privateKey: {algorithm: ECDSA, size: 256, rotationPolicy: Always}
+  issuerRef: {name: catalog-ca, kind: Issuer}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: remax-one
+  namespace: inmobot
+spec:
+  secretName: remax-one-tls
+  dnsNames: [remax-one.inmobot.svc.cluster.local]
+  usages: [server auth, digital signature]
+  duration: 8760h
+  renewBefore: 720h
+  privateKey: {algorithm: ECDSA, size: 256, rotationPolicy: Always}
+  issuerRef: {name: catalog-ca, kind: Issuer}
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: catalog-routing
+  namespace: inmobot
+spec:
+  type: kv-v2
+  mount: nexoflow
+  path: inmobot/catalog-routing
+  refreshAfter: 5m
+  vaultAuthRef: inmobot
+  destination:
+    name: catalog-routing
+    create: true
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: remax-control
+  namespace: inmobot
+spec:
+  type: kv-v2
+  mount: nexoflow
+  path: inmobot/remax-control
+  refreshAfter: 5m
+  vaultAuthRef: inmobot
+  destination:
+    name: remax-control
+    create: true
