@@ -45,7 +45,7 @@ spec:
           envFrom:
             - secretRef: {name: catalog-portal}
           env:
-            - {name: PUBLIC_PORTAL_ONLY, value: "1"}
+            - {name: PUBLIC_PORTAL_ONLY, value: "0"}
             - {name: PORTAL_HOST, value: inmobot.irupeconsultores.com}
             - {name: IMPORT_ENDPOINT, value: "https://inmobot-archive.cjbarroso.workers.dev"}
             - {name: PORTAL_EXTERNAL_WORKERS, value: "1"}
@@ -56,15 +56,35 @@ spec:
               umask 077
               : "${ARCHIVE_TOKEN:?}" "${IMPORT_ENDPOINT:?}" "${PORTAL_HOST:?}" "${PORTAL_SECRET_KEY:?}"
               python -m django migrate --noinput
-              exec gunicorn --workers 1 --threads 4 --bind 0.0.0.0:8000 inmobot.portal.wsgi:application
+              exec gunicorn --workers 1 --threads 4 --bind 127.0.0.1:8001 inmobot.portal.wsgi:application
           resources:
             requests: {cpu: 100m, memory: 256Mi}
             limits: {memory: 1Gi}
           readinessProbe:
-            tcpSocket: {port: 8000}
+            httpGet:
+              path: /
+              port: 8000
+              httpHeaders:
+                - {name: Host, value: inmobot.irupeconsultores.com}
           volumeMounts:
             - {name: data, mountPath: /data}
+        - name: gateway
+          image: nginxinc/nginx-unprivileged:1.28-alpine@sha256:7377697a821c131a924a7105fafbe7414db4e9fcc77a6f08f776f33f141ec3f8
+          command: ["nginx", "-c", "/gateway/nginx.conf", "-g", "daemon off;"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          volumeMounts:
+            - {name: config, mountPath: /gateway, readOnly: true}
+            - {name: tls, mountPath: /tls, readOnly: true}
       volumes:
+        - name: config
+          configMap: {name: catalog-gateway}
+        - name: tls
+          secret: {secretName: catalog-api-tls, defaultMode: 0440}
         - name: data
           persistentVolumeClaim: {claimName: catalog-data}
 ---
@@ -77,6 +97,7 @@ spec:
   selector: {app: catalog}
   ports:
     - {name: http, port: 8000, targetPort: 8000}
+    - {name: api, port: 8443, targetPort: 8443}
 
 ---
 apiVersion: secrets.hashicorp.com/v1beta1
@@ -107,6 +128,12 @@ spec:
     matchLabels: {app: catalog}
   policyTypes: [Ingress, Egress]
   ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - {key: app, operator: In, values: [inmobot, remax-one]}
+      ports:
+        - {protocol: TCP, port: 8443}
     - from:
         - namespaceSelector:
             matchLabels: {kubernetes.io/metadata.name: cloudflared}
@@ -148,3 +175,59 @@ spec:
                 name: catalog
                 port:
                   name: http
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: catalog-gateway
+  namespace: inmobot
+data:
+  nginx.conf: |
+    pid /tmp/nginx.pid;
+    error_log /dev/stderr warn;
+    events {}
+    http {
+      access_log off;
+      map $server_name $tlsdir { default /tls; }
+      client_max_body_size 9m;
+      client_body_temp_path /tmp/body;
+      proxy_temp_path /tmp/proxy;
+      fastcgi_temp_path /tmp/fastcgi;
+      uwsgi_temp_path /tmp/uwsgi;
+      scgi_temp_path /tmp/scgi;
+      proxy_set_header Host inmobot.irupeconsultores.com;
+      proxy_set_header X-Forwarded-Proto https;
+      server {
+        listen 8000;
+        location ~ ^/(registro/|ingresar/|salir/|panel/|fuente/)?$ {
+          proxy_pass http://127.0.0.1:8001$uri$is_args$args;
+        }
+        location / { return 404; }
+      }
+      server {
+        listen 8443 ssl;
+        server_name catalog.inmobot.svc.cluster.local;
+        ssl_certificate $tlsdir/tls.crt;
+        ssl_certificate_key $tlsdir/tls.key;
+        location /internal/ { proxy_pass http://127.0.0.1:8001/internal/; }
+        location / { return 404; }
+      }
+    }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: catalog-clients
+  namespace: inmobot
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: app, operator: In, values: [inmobot, remax-one]}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: {app: catalog}
+      ports:
+        - {protocol: TCP, port: 8443}
