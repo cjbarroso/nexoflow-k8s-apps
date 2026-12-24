@@ -8,7 +8,22 @@ reference documents from a Google Drive folder. Code + image: repo
 Own namespace **`inmobot`**. Argo CD syncs `src/inmobot` automatically (app
 `apps/inmobot/app.yaml`, project `inmobot`).
 
-## Design
+## Agent portal
+
+The separate catalog Deployment serves the invitation-only portal at
+https://inmobot.irupeconsultores.com via Cloudflare Tunnel. Public mode disables
+the internal reader and writer endpoints. Uploads from the portal archive original
+reports through a dedicated Cloudflare Worker. The Telegram deployment still uses
+its own data source.
+
+Keep one catalog replica with Recreate and the Longhorn catalog-data volume.
+Back up SQLite with its online backup API before upgrades. Pruning retains the
+PVC. A deleted source does not remove private originals from R2. Vault supplies
+PORTAL_SECRET_KEY, PORTAL_INVITE and ARCHIVE_TOKEN at nexoflow/inmobot/catalog.
+Rotate ARCHIVE_TOKEN together with the Worker's UPLOAD_TOKEN. Verify both the
+portal and the unchanged Telegram deployment after syncing.
+
+## Telegram bot design
 
 - One replica, `Recreate` strategy: Telegram allows a single long-polling
   consumer per bot token. **Never run a second copy with the same token** (a
@@ -28,6 +43,7 @@ Own namespace **`inmobot`**. Argo CD syncs `src/inmobot` automatically (app
 | File | What it is |
 |---|---|
 | `deployment.yaml` | The bot. Image pinned to a `sha-<commit>` tag. Non-secret settings (model, Drive folder ID, CRM sheet ID) are plain env vars here. |
+| `catalog.yaml` | Portal, volume, Vault sync, network policy, service and ingress. |
 | `networkpolicies.yaml` | Namespace (PSS labels), default-deny, and the bot’s egress allowances. |
 | `vault-secrets.yaml` | VSO stack: `vault-ca`, `VaultConnection`, `VaultAuth`, and the two `VaultStaticSecret`s. |
 
