@@ -38,12 +38,13 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: portal
-          image: ghcr.io/cjbarroso/inmobot-portal:sha-9be47952fe2a3ff5eff06c74b57054a9057fe1c9
+          image: ghcr.io/cjbarroso/inmobot-portal:sha-8e792b3fb87be7a7a350838f36844882a6e1dabb
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: {drop: [ALL]}
           envFrom:
             - secretRef: {name: catalog-portal}
+            - secretRef: {name: catalog-routing}
           env:
             - {name: PUBLIC_PORTAL_ONLY, value: "0"}
             - {name: PORTAL_HOST, value: inmobot.irupeconsultores.com}
@@ -80,7 +81,10 @@ spec:
           volumeMounts:
             - {name: config, mountPath: /gateway, readOnly: true}
             - {name: tls, mountPath: /tls, readOnly: true}
+            - {name: client, mountPath: /client, readOnly: true}
       volumes:
+        - name: client
+          secret: {secretName: catalog-client-tls, defaultMode: 0440}
         - name: config
           configMap: {name: catalog-gateway}
         - name: tls
@@ -143,6 +147,11 @@ spec:
         - {protocol: TCP, port: 8000}
   egress:
     - to:
+        - podSelector:
+            matchLabels: {app: remax-one}
+      ports:
+        - {protocol: TCP, port: 6080}
+    - to:
         - namespaceSelector:
             matchLabels: {kubernetes.io/metadata.name: kube-system}
           podSelector:
@@ -200,6 +209,40 @@ data:
       proxy_set_header X-Forwarded-Proto https;
       server {
         listen 8000;
+        resolver kube-dns.kube-system.svc.cluster.local valid=30s ipv6=off;
+        location = /check-browser {
+          internal;
+          proxy_pass http://127.0.0.1:8001/autorizar/;
+          proxy_pass_request_body off;
+          proxy_set_header Content-Length "";
+          proxy_set_header Host inmobot.irupeconsultores.com;
+          proxy_set_header X-Forwarded-Proto https;
+          proxy_set_header X-Browser-Upgrade $http_upgrade;
+        }
+        location /browser/ {
+          auth_request /check-browser;
+          auth_request_set $worker $upstream_http_x_browser;
+          rewrite ^/browser/(.*)$ /$1 break;
+          proxy_pass https://$worker.inmobot.svc.cluster.local:6080;
+          proxy_ssl_server_name on;
+          proxy_ssl_name $worker.inmobot.svc.cluster.local;
+          proxy_ssl_trusted_certificate /client/ca.crt;
+          proxy_ssl_certificate /client/tls.crt;
+          proxy_ssl_certificate_key /client/tls.key;
+          proxy_ssl_verify on;
+          proxy_ssl_verify_depth 2;
+          proxy_http_version 1.1;
+          proxy_set_header Upgrade $http_upgrade;
+          proxy_set_header Connection "upgrade";
+          proxy_set_header Cookie "";
+          proxy_set_header Authorization "";
+          proxy_hide_header Set-Cookie;
+          proxy_hide_header Cache-Control;
+          proxy_read_timeout 900s;
+          add_header Cache-Control no-store always;
+          add_header X-Frame-Options SAMEORIGIN always;
+          add_header Referrer-Policy no-referrer always;
+        }
         location ~ ^/(registro/|ingresar/|salir/|panel/|fuente/)?$ {
           proxy_pass http://127.0.0.1:8001$uri$is_args$args;
         }

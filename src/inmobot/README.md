@@ -11,8 +11,9 @@ Own namespace **`inmobot`**. Argo CD syncs `src/inmobot` automatically (app
 ## Agent portal
 
 The separate catalog Deployment serves the invitation-only portal at
-https://inmobot.irupeconsultores.com via Cloudflare Tunnel. Public mode disables
-the internal reader and writer endpoints. Uploads from the portal archive original
+https://inmobot.irupeconsultores.com via Cloudflare Tunnel. The public listener excludes the internal API.
+The browser gateway checks the starting Django session and proxies only to its
+assigned Service over mutual TLS. Uploads from the portal archive original
 reports through a dedicated Cloudflare Worker. The Telegram deployment still uses
 its own data source.
 
@@ -22,6 +23,16 @@ PVC. A deleted source does not remove private originals from R2. Vault supplies
 PORTAL_SECRET_KEY, PORTAL_INVITE and ARCHIVE_TOKEN at nexoflow/inmobot/catalog.
 Rotate ARCHIVE_TOKEN together with the Worker's UPLOAD_TOKEN. Verify both the
 portal and the unchanged Telegram deployment after syncing.
+
+### Browser connections
+
+Each provisioned source has a dedicated worker, private Service, Longhorn
+profile and Vault credentials. The worker polls the private API. Only the
+portal may reach its browser port, which opens during a login. Do not expose
+that port through an Ingress. The first verified import schedules subsequent
+updates six hours apart. Expired sessions require a new portal sign-in to
+RE/MAX. Remove the worker, profile and worker credentials when deprovisioning.
+Never reassign a profile. Restart the gateway on client certificate renewal.
 
 ## Telegram bot design
 

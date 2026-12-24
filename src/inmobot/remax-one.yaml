@@ -12,61 +12,66 @@ spec:
     requests:
       storage: 2Gi
 ---
-apiVersion: batch/v1
-kind: CronJob
+apiVersion: apps/v1
+kind: Deployment
 metadata:
-  namespace: inmobot
   name: remax-one
+  namespace: inmobot
 spec:
-  suspend: true
-  schedule: "15 */6 * * *"
-  concurrencyPolicy: Forbid
-  jobTemplate:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: remax-one}
+  template:
+    metadata:
+      labels: {app: remax-one}
     spec:
-      backoffLimit: 1
-      activeDeadlineSeconds: 600
-      template:
-        metadata:
-          labels: {app: remax-one}
-        spec:
-          imagePullSecrets:
-            - name: github-auth
-          restartPolicy: Never
-          automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: github-auth
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: export
+          image: ghcr.io/cjbarroso/inmobot-remax:sha-8e792b3fb87be7a7a350838f36844882a6e1dabb
+          resources:
+            requests: {memory: 512Mi, cpu: 200m}
+            limits: {memory: 2Gi, cpu: "2"}
           securityContext:
-            runAsNonRoot: true
-            runAsUser: 1000
-            runAsGroup: 1000
-            fsGroup: 1000
-            seccompProfile: {type: RuntimeDefault}
-          containers:
-            - name: export
-              image: ghcr.io/cjbarroso/inmobot-remax:sha-9be47952fe2a3ff5eff06c74b57054a9057fe1c9
-              resources:
-                requests: {memory: 512Mi, cpu: 200m}
-                limits: {memory: 2Gi, cpu: "2"}
-              securityContext:
-                allowPrivilegeEscalation: false
-                capabilities: {drop: [ALL]}
-              envFrom:
-                - secretRef: {name: remax-one}
-              command: ["/bin/sh", "-ec"]
-              args:
-                - |
-                  : "${IMPORT_URL:?}" "${IMPORT_TOKEN:?}" "${REMAX_AGENT:?}"
-                  exec sh scripts/remax-entrypoint.sh export
-              volumeMounts:
-                - {name: profile, mountPath: /state}
-                - {name: temporary, mountPath: /reports}
-                - {name: shm, mountPath: /dev/shm}
-          volumes:
-            - name: profile
-              persistentVolumeClaim: {claimName: remax-profile-one}
-            - name: temporary
-              emptyDir: {}
-            - name: shm
-              emptyDir: {medium: Memory, sizeLimit: 512Mi}
-
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          envFrom:
+            - secretRef: {name: remax-one}
+            - secretRef: {name: remax-control}
+          command: ["/app/.venv/bin/python", "-m", "inmobot.remote_worker"]
+          volumeMounts:
+            - {name: tls, mountPath: /tls, readOnly: true}
+            - {name: profile, mountPath: /state}
+            - {name: temporary, mountPath: /reports}
+            - {name: shm, mountPath: /dev/shm}
+      volumes:
+        - name: tls
+          secret: {secretName: remax-one-tls, defaultMode: 0440}
+        - name: profile
+          persistentVolumeClaim: {claimName: remax-profile-one}
+        - name: temporary
+          emptyDir: {}
+        - name: shm
+          emptyDir: {medium: Memory, sizeLimit: 512Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: remax-one
+  namespace: inmobot
+spec:
+  selector: {app: remax-one}
+  ports:
+    - {name: browser, port: 6080, targetPort: 6080}
 ---
 apiVersion: secrets.hashicorp.com/v1beta1
 kind: VaultStaticSecret
@@ -91,7 +96,13 @@ metadata:
 spec:
   podSelector:
     matchLabels: {app: remax-one}
-  policyTypes: [Egress]
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app: catalog}
+      ports:
+        - {protocol: TCP, port: 6080}
   egress:
     - to:
         - namespaceSelector:
