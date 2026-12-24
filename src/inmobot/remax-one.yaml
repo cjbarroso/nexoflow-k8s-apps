@@ -26,6 +26,9 @@ spec:
     metadata:
       labels: {app: remax-one}
     spec:
+      # Chromium stores the hostname in its profile lock. Keep this stable
+      # across Recreate rollouts of the sole worker that owns this profile.
+      hostname: remax-one
       imagePullSecrets:
         - name: github-auth
       automountServiceAccountToken: false
