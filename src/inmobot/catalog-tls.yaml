@@ -1,0 +1,41 @@
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: catalog-bootstrap
+  namespace: inmobot
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: catalog-ca
+  namespace: inmobot
+spec:
+  isCA: true
+  commonName: catalog-internal-ca
+  secretName: catalog-ca
+  duration: 87600h
+  privateKey: {algorithm: ECDSA, size: 256}
+  issuerRef: {name: catalog-bootstrap, kind: Issuer}
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: catalog-ca
+  namespace: inmobot
+spec:
+  ca: {secretName: catalog-ca}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: catalog-api
+  namespace: inmobot
+spec:
+  secretName: catalog-api-tls
+  dnsNames: [catalog.inmobot.svc.cluster.local]
+  duration: 8760h
+  renewBefore: 720h
+  privateKey: {algorithm: ECDSA, size: 256, rotationPolicy: Always}
+  issuerRef: {name: catalog-ca, kind: Issuer}
