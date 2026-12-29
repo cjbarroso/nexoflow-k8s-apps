@@ -37,3 +37,16 @@ each person can sign in. Create a test record and attach a small image, record
 the names of the two bound PVCs, and recreate the Ryot and PostgreSQL pods.
 Check that the same PVCs are bound, the record and image still open, and a
 CNPG base backup completes in R2.
+
+## TMDB movie metadata
+
+Get an **API Read Access Token** from [TMDB API settings](https://www.themoviedb.org/settings/api).
+Add it to the existing Vault secret at `nexoflow/ryot/app` under
+`RYOT_PLUGIN__RYOT__MEDIA__TMDB_ACCESS_TOKEN`. Use a KV patch so that the
+existing admin token is preserved. Pass the TMDB token to Vault from standard
+input using `RYOT_PLUGIN__RYOT__MEDIA__TMDB_ACCESS_TOKEN=-`.
+
+Vault Secrets Operator syncs the key into `ryot-secrets` and restarts the
+Deployment when the secret changes. Once the new pod is ready, sign in to
+Ryot, open **Movies → Add → TMDB**, and search for **Arrival (2016)**.
+Check the release year and poster in the result.

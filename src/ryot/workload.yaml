@@ -61,6 +61,12 @@ spec:
                 secretKeyRef:
                   name: ryot-secrets
                   key: SERVER_ADMIN_ACCESS_TOKEN
+            - name: RYOT_PLUGIN__RYOT__MEDIA__TMDB_ACCESS_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: ryot-secrets
+                  key: RYOT_PLUGIN__RYOT__MEDIA__TMDB_ACCESS_TOKEN
+                  optional: true
           startupProbe:
             httpGet:
               path: /api/system/health
