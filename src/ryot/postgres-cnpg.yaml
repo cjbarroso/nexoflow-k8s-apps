@@ -14,7 +14,7 @@ spec:
       backup.velero.io/backup-volumes-excludes: pgdata
   resources:
     requests: { cpu: 100m, memory: 256Mi }
-    limits: { memory: 1Gi }
+    limits: { memory: 1536Mi }
   plugins:
     - name: barman-cloud.cloudnative-pg.io
       isWALArchiver: true
