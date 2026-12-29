@@ -109,6 +109,7 @@ spec:
     - { server: 'https://kubernetes.default.svc', namespace: vaultwarden }
     - { server: 'https://kubernetes.default.svc', namespace: calibre-web-automated }
     - { server: 'https://kubernetes.default.svc', namespace: monica }
+    - { server: 'https://kubernetes.default.svc', namespace: ryot }
   clusterResourceWhitelist:
     - { group: '', kind: Namespace }
 ---

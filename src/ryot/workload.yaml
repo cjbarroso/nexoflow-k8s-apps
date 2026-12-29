@@ -1,0 +1,97 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ryot-uploads
+  namespace: ryot
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  storageClassName: local-path
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 256Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ryot
+  namespace: ryot
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ryot
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ryot
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: ryot
+          image: ignisda/ryot:v11.0.0
+          securityContext:
+            # The upstream plugin sandbox launcher needs its setuid transition.
+            allowPrivilegeEscalation: true
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: FRONTEND_URL
+              value: https://ryot.irupeconsultores.com
+            - name: USERS_ALLOW_REGISTRATION
+              value: "false"
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: ryot-db-app
+                  key: uri
+            - name: SERVER_ADMIN_ACCESS_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: ryot-secrets
+                  key: SERVER_ADMIN_ACCESS_TOKEN
+          startupProbe:
+            httpGet:
+              path: /api/system/health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 180
+          readinessProbe:
+            httpGet:
+              path: /api/system/health
+              port: http
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 100m, memory: 512Mi }
+            limits: { memory: 2Gi }
+          volumeMounts:
+            - name: uploads
+              mountPath: /home/ryot/storage
+      volumes:
+        - name: uploads
+          persistentVolumeClaim:
+            claimName: ryot-uploads
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ryot
+  namespace: ryot
+spec:
+  selector:
+    app.kubernetes.io/name: ryot
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

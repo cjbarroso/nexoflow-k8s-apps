@@ -1,0 +1,69 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: ryot-db
+  namespace: ryot
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:16
+  primaryUpdateStrategy: unsupervised
+  inheritedMetadata:
+    annotations:
+      backup.velero.io/backup-volumes-excludes: pgdata
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 1Gi }
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: ryot-db-store
+  bootstrap:
+    initdb:
+      database: ryot
+      owner: ryot
+      encoding: UTF8
+      localeCollate: C
+      localeCType: C
+  storage:
+    size: 1Gi
+    storageClass: local-path
+---
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: ryot-db-store
+  namespace: ryot
+spec:
+  retentionPolicy: "30d"
+  configuration:
+    destinationPath: s3://velero-backups/cnpg/ryot-db
+    endpointURL: https://77df3d66af9eb572fe180d800d44127b.r2.cloudflarestorage.com
+    s3Credentials:
+      accessKeyId:
+        name: ryot-db-backup-creds
+        key: accessKeyId
+      secretAccessKey:
+        name: ryot-db-backup-creds
+        key: secretAccessKey
+    wal:
+      compression: gzip
+    data:
+      compression: gzip
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: ryot-db-daily
+  namespace: ryot
+spec:
+  schedule: "0 15 4 * * *"
+  backupOwnerReference: self
+  immediate: true
+  cluster:
+    name: ryot-db
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io
