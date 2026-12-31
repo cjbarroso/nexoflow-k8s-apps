@@ -36,16 +36,48 @@ spec:
         runAsGroup: 1000
         fsGroup: 1000
         seccompProfile: {type: RuntimeDefault}
+      initContainers:
+        - name: migrate-catalog
+          image: ghcr.io/cjbarroso/inmobot-portal:sha-1afa4302bc57aa3c6b1301bdf71d4670b5e40e83
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          envFrom:
+            - secretRef: {name: catalog-portal}
+          env:
+            - {name: PORTAL_PG_HOST, value: catalog-db-rw}
+            - {name: PORTAL_PG_DB, valueFrom: {secretKeyRef: {name: catalog-db-app, key: dbname}}}
+            - {name: PORTAL_PG_USER, valueFrom: {secretKeyRef: {name: catalog-db-app, key: username}}}
+            - {name: PORTAL_PG_PASSWORD, valueFrom: {secretKeyRef: {name: catalog-db-app, key: password}}}
+            - {name: DJANGO_SETTINGS_MODULE, value: inmobot.portal.settings}
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              umask 077
+              python -m django migrate --noinput
+              python /migration/migrate-catalog.py
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: migration, mountPath: /migration, readOnly: true}
       containers:
         - name: portal
-          image: ghcr.io/cjbarroso/inmobot-portal:sha-8e792b3fb87be7a7a350838f36844882a6e1dabb
+          image: ghcr.io/cjbarroso/inmobot-portal:sha-1afa4302bc57aa3c6b1301bdf71d4670b5e40e83
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: {drop: [ALL]}
           envFrom:
             - secretRef: {name: catalog-portal}
             - secretRef: {name: catalog-routing}
+            - secretRef: {name: catalog-whatsapp}
           env:
+            - {name: PORTAL_PG_HOST, value: catalog-db-rw}
+            - {name: PORTAL_PG_DB, valueFrom: {secretKeyRef: {name: catalog-db-app, key: dbname}}}
+            - {name: PORTAL_PG_USER, valueFrom: {secretKeyRef: {name: catalog-db-app, key: username}}}
+            - {name: PORTAL_PG_PASSWORD, valueFrom: {secretKeyRef: {name: catalog-db-app, key: password}}}
+            - {name: PORTAL_ORIGIN, value: "https://inmobot.irupeconsultores.com"}
             - {name: PUBLIC_PORTAL_ONLY, value: "0"}
             - {name: PORTAL_HOST, value: inmobot.irupeconsultores.com}
             - {name: IMPORT_ENDPOINT, value: "https://inmobot-archive.cjbarroso.workers.dev"}
@@ -56,7 +88,6 @@ spec:
             - |
               umask 077
               : "${ARCHIVE_TOKEN:?}" "${IMPORT_ENDPOINT:?}" "${PORTAL_HOST:?}" "${PORTAL_SECRET_KEY:?}"
-              python -m django migrate --noinput
               exec gunicorn --workers 1 --threads 4 --bind 127.0.0.1:8001 inmobot.portal.wsgi:application
           resources:
             requests: {cpu: 100m, memory: 256Mi}
@@ -83,6 +114,8 @@ spec:
             - {name: tls, mountPath: /tls, readOnly: true}
             - {name: client, mountPath: /client, readOnly: true}
       volumes:
+        - name: migration
+          configMap: {name: catalog-db-migration}
         - name: client
           secret: {secretName: catalog-client-tls, defaultMode: 0440}
         - name: config
@@ -198,6 +231,7 @@ data:
     events {}
     http {
       access_log off;
+      limit_req_zone $http_cf_connecting_ip zone=accounts:10m rate=10r/m;
       map $server_name $tlsdir { default /tls; }
       client_max_body_size 9m;
       client_body_temp_path /tmp/body;
@@ -243,7 +277,14 @@ data:
           add_header X-Frame-Options SAMEORIGIN always;
           add_header Referrer-Policy no-referrer always;
         }
-        location ~ ^/(registro/|ingresar/|salir/|panel/|fuente/)?$ {
+        location ~ ^/(registro/|ingresar/)$ {
+          limit_req zone=accounts burst=10 nodelay;
+          proxy_pass http://127.0.0.1:8001$uri$is_args$args;
+        }
+        location ~ ^/(webhooks/kapso/|webhooks/whatsapp/[0-9a-f-]+/|panel/whatsapp/|panel/whatsapp/retorno/|panel/leads/)$ {
+          proxy_pass http://127.0.0.1:8001$uri$is_args$args;
+        }
+        location ~ ^/(salir/|panel/|fuente/)?$ {
           proxy_pass http://127.0.0.1:8001$uri$is_args$args;
         }
         location / { return 404; }

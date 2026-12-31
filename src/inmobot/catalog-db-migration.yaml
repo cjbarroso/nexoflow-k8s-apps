@@ -1,0 +1,69 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: catalog-db-migration
+  namespace: inmobot
+data:
+  migrate-catalog.py: |
+    import sqlite3
+    from contextlib import closing
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+    from uuid import uuid4
+    
+    import django
+    
+    django.setup()
+    
+    from django.conf import settings
+    from django.contrib.auth.models import Group, User
+    from django.core.management import call_command
+    from django.db import connections, transaction
+    
+    from inmobot.portal.models import ImportRun, Property, Source, Tenant
+    
+    models = (User, Group, Tenant, Source, Property, ImportRun)
+    source = Path(settings.DATA) / "portal.sqlite3"
+    backup = source.with_name(f"portal-before-postgres-{uuid4().hex}.sqlite3")
+    with transaction.atomic():
+        with connections["default"].cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_xact_lock(%s)", [64192517])
+        if User.objects.exists():
+            print("El catálogo ya tiene datos en PostgreSQL.")
+            raise SystemExit()
+        if not source.is_file():
+            raise RuntimeError("Se esperaba la base SQLite existente en el volumen del catálogo.")
+        with (
+            closing(sqlite3.connect(source.as_uri() + "?mode=ro", uri=True)) as origin,
+            closing(sqlite3.connect(backup)) as target,
+        ):
+            origin.backup(target)
+            if target.execute("PRAGMA quick_check").fetchone() != ("ok",):
+                raise RuntimeError("La comprobación de SQLite falló.")
+        connections.databases["legacy"] = {
+            **connections.databases["default"],
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": backup,
+            "HOST": "",
+            "PORT": "",
+            "USER": "",
+            "PASSWORD": "",
+            "OPTIONS": {},
+        }
+        counts = {model: model.objects.using("legacy").count() for model in models}
+        if not counts[User]:
+            raise RuntimeError("La copia de SQLite no contiene usuarios.")
+        with TemporaryDirectory() as temp:
+            fixture = str(Path(temp) / "catalog.json")
+            call_command(
+                "dumpdata",
+                *(model._meta.label for model in models),
+                database="legacy",
+                use_natural_foreign_keys=True,
+                output=fixture,
+            )
+            call_command("loaddata", fixture, verbosity=0)
+        for model, expected in counts.items():
+            if model.objects.count() != expected:
+                raise RuntimeError(f"Recuento distinto en {model._meta.label}.")
+        print("Migración verificada", {model._meta.label: total for model, total in counts.items()})

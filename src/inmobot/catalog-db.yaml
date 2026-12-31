@@ -60,3 +60,20 @@ spec:
       ports:
         - {protocol: TCP, port: 443}
         - {protocol: TCP, port: 6443}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: catalog-db-clients
+  namespace: inmobot
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: app, operator: In, values: [catalog, whatsapp-worker]}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: {cnpg.io/cluster: catalog-db}
+      ports:
+        - {protocol: TCP, port: 5432}

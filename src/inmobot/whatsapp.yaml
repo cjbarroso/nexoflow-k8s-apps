@@ -1,0 +1,72 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  namespace: inmobot
+  name: whatsapp-worker
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: {app: whatsapp-worker}
+  template:
+    metadata:
+      labels: {app: whatsapp-worker}
+    spec:
+      imagePullSecrets:
+        - name: github-auth
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: worker
+          image: ghcr.io/cjbarroso/inmobot-portal:sha-1afa4302bc57aa3c6b1301bdf71d4670b5e40e83
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          command: ["python", "-m", "django", "whatsapp_worker"]
+          envFrom:
+            - secretRef: {name: catalog-whatsapp}
+          env:
+            - {name: PORTAL_PG_HOST, value: catalog-db-rw}
+            - {name: PORTAL_PG_DB, valueFrom: {secretKeyRef: {name: catalog-db-app, key: dbname}}}
+            - {name: PORTAL_PG_USER, valueFrom: {secretKeyRef: {name: catalog-db-app, key: username}}}
+            - {name: PORTAL_PG_PASSWORD, valueFrom: {secretKeyRef: {name: catalog-db-app, key: password}}}
+            - {name: PORTAL_DATA, value: /tmp/inmobot}
+            - {name: PORTAL_ORIGIN, value: "https://inmobot.irupeconsultores.com"}
+            - {name: DJANGO_SETTINGS_MODULE, value: inmobot.portal.settings}
+            - {name: PORTAL_SECRET_KEY, valueFrom: {secretKeyRef: {name: catalog-portal, key: PORTAL_SECRET_KEY}}}
+            - {name: OPENAI_API_KEY, valueFrom: {secretKeyRef: {name: inmobot-secrets, key: OPENAI_API_KEY}}}
+            - {name: OPENAI_MODEL, value: gpt-6.1-terra}
+            - {name: OPENAI_REASONING_EFFORT, value: low}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: whatsapp-worker
+  namespace: inmobot
+spec:
+  podSelector:
+    matchLabels: {app: whatsapp-worker}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+          podSelector:
+            matchLabels: {k8s-app: kube-dns}
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16]
+      ports:
+        - {protocol: TCP, port: 443}
