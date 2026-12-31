@@ -3,6 +3,8 @@ kind: Deployment
 metadata:
   namespace: inmobot
   name: whatsapp-worker
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
 spec:
   replicas: 1
   strategy:
@@ -23,7 +25,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: worker
-          image: ghcr.io/cjbarroso/inmobot-portal:sha-1afa4302bc57aa3c6b1301bdf71d4670b5e40e83
+          image: ghcr.io/cjbarroso/inmobot-portal:sha-5587e141bb50d92c7eef1f08effa1df552a56bab
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: {drop: [ALL]}
