@@ -38,7 +38,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       initContainers:
         - name: migrate-catalog
-          image: ghcr.io/cjbarroso/inmobot-portal:sha-53637a140b8b88c59d8b0491b0fbf48de2c25dc1
+          image: ghcr.io/cjbarroso/inmobot-portal:sha-7e774f68aa6a4f1a311a6766fe168217cb1b0200
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: {drop: [ALL]}
@@ -64,7 +64,7 @@ spec:
             - {name: migration, mountPath: /migration, readOnly: true}
       containers:
         - name: portal
-          image: ghcr.io/cjbarroso/inmobot-portal:sha-53637a140b8b88c59d8b0491b0fbf48de2c25dc1
+          image: ghcr.io/cjbarroso/inmobot-portal:sha-7e774f68aa6a4f1a311a6766fe168217cb1b0200
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: {drop: [ALL]}
@@ -282,6 +282,10 @@ data:
           proxy_pass http://127.0.0.1:8001$uri$is_args$args;
         }
         location ~ ^/(webhooks/kapso/|webhooks/whatsapp/[0-9a-f-]+/|panel/whatsapp/|panel/whatsapp/retorno/|panel/leads/)$ {
+          proxy_pass http://127.0.0.1:8001$uri$is_args$args;
+        }
+        location = /auth/callback/ {
+          access_log off;
           proxy_pass http://127.0.0.1:8001$uri$is_args$args;
         }
         location ~ ^/(salir/|panel/|fuente/)?$ {
