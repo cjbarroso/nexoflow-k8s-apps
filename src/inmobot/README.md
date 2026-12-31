@@ -18,11 +18,36 @@ reports through a dedicated Cloudflare Worker. The Telegram deployment still use
 its own data source.
 
 Keep one catalog replica with Recreate and the Longhorn catalog-data volume.
-Back up SQLite with its online backup API before upgrades. Pruning retains the
-PVC. A deleted source does not remove private originals from R2. Vault supplies
-PORTAL_SECRET_KEY, PORTAL_INVITE and ARCHIVE_TOKEN at nexoflow/inmobot/catalog.
-Rotate ARCHIVE_TOKEN together with the Worker's UPLOAD_TOKEN. Verify both the
-portal and the unchanged Telegram deployment after syncing.
+The portal uses the private `catalog-db` PostgreSQL cluster. Preserve the database
+and catalog volume before upgrades. A deleted source does not remove private
+originals from R2. Vault supplies `PORTAL_SECRET_KEY` and `ARCHIVE_TOKEN` at
+`nexoflow/inmobot/catalog`. Rotate `ARCHIVE_TOKEN` together with the Worker's
+`UPLOAD_TOKEN`.
+
+### Authentik access and invitations
+
+Production uses Authentik at https://auth.irupeconsultores.com. The `inmobot`
+OIDC provider uses the `inmobot-login` flow, which offers Google and username
+and password. The public gateway forwards the exact callback `/auth/callback/`.
+The account linked to the existing Inmobot workspace was verified with Google
+after the rollout.
+
+- In Authentik, open **Directory → Invitations**. Select `inmobot-signup`,
+  set an expiration, enable **Single use**, and copy the link to share manually.
+  Successful enrollment adds the agent to `inmobot-users`.
+- For an existing Authentik account, grant membership in `inmobot-users`.
+  If the agent already has an Inmobot workspace, use `python -m django link_authentik`
+  in the portal container with the existing Inmobot username and the verified
+  Authentik user UUID before their first OIDC sign-in.
+- Keep `PORTAL_ORIGIN`, `PORTAL_OIDC_ISSUER`, `PORTAL_OIDC_CLIENT_ID` and
+  `PORTAL_OIDC_CLIENT_SECRET` in `nexoflow/inmobot/catalog`. Vault Secrets
+  Operator syncs them to `catalog-portal` and restarts the portal after changes.
+  The issuer is `https://auth.irupeconsultores.com/application/o/inmobot/`.
+
+With OIDC enabled, the portal disables the local login, registration endpoint,
+and terminal invitations. Sign-out closes the Inmobot session. See the
+[portal guide](https://github.com/cjbarroso/inmobot/blob/main/docs/portal.md)
+for account linking and manual invitation details.
 
 ### Browser connections
 
