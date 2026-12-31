@@ -38,7 +38,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       initContainers:
         - name: migrate-catalog
-          image: ghcr.io/cjbarroso/inmobot-portal:sha-1afa4302bc57aa3c6b1301bdf71d4670b5e40e83
+          image: ghcr.io/cjbarroso/inmobot-portal:sha-53637a140b8b88c59d8b0491b0fbf48de2c25dc1
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: {drop: [ALL]}
@@ -64,7 +64,7 @@ spec:
             - {name: migration, mountPath: /migration, readOnly: true}
       containers:
         - name: portal
-          image: ghcr.io/cjbarroso/inmobot-portal:sha-1afa4302bc57aa3c6b1301bdf71d4670b5e40e83
+          image: ghcr.io/cjbarroso/inmobot-portal:sha-53637a140b8b88c59d8b0491b0fbf48de2c25dc1
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: {drop: [ALL]}
