@@ -1065,3 +1065,164 @@ data:
           negate: false
           timeout: 30
           failure_result: false
+  inmobot.yaml: |
+    version: 1
+    metadata:
+      name: Inmobot OIDC e invitaciones
+      labels:
+        blueprints.goauthentik.io/instantiate: "true"
+    entries:
+      - model: authentik_core.group
+        id: agents
+        identifiers: {name: inmobot-users}
+        attrs: {is_superuser: false}
+
+      - model: authentik_providers_oauth2.scopemapping
+        id: groups
+        identifiers: {name: inmobot-groups}
+        attrs:
+          scope_name: groups
+          expression: |
+            return {"groups": list(user.ak_groups.filter(name="inmobot-users").values_list("name", flat=True))}
+
+      - model: authentik_providers_oauth2.oauth2provider
+        id: provider
+        identifiers: {name: inmobot-provider}
+        attrs:
+          client_id: inmobot
+          client_type: confidential
+          authentication_flow: !Find [authentik_flows.flow, [slug, default-authentication-flow]]
+          authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+          invalidation_flow: !Find [authentik_flows.flow, [slug, default-invalidation-flow]]
+          signing_key: !Find [authentik_crypto.certificatekeypair, [name, authentik Self-signed Certificate]]
+          redirect_uris:
+            - matching_mode: strict
+              url: https://inmobot.irupeconsultores.com/auth/callback/
+          sub_mode: user_uuid
+          include_claims_in_id_token: true
+          grant_types: [authorization_code]
+          property_mappings:
+            - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-openid]]
+            - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-profile]]
+            - !KeyOf groups
+
+      - model: authentik_core.application
+        id: application
+        identifiers: {slug: inmobot}
+        attrs:
+          name: Inmobot
+          provider: !KeyOf provider
+          meta_launch_url: https://inmobot.irupeconsultores.com/ingresar/
+
+      - model: authentik_policies.policybinding
+        identifiers:
+          target: !KeyOf application
+          group: !KeyOf agents
+          order: 0
+        attrs: {enabled: true, failure_result: false}
+
+      - model: authentik_flows.flow
+        id: enrollment
+        identifiers: {slug: inmobot-signup}
+        attrs:
+          name: Inmobot · Alta por invitación
+          title: Creá tu cuenta de Inmobot
+          designation: enrollment
+          authentication: require_unauthenticated
+
+      - model: authentik_stages_invitation.invitationstage
+        id: invitation
+        identifiers: {name: inmobot-invitation}
+        attrs: {continue_flow_without_invitation: false}
+
+      - model: authentik_stages_prompt.prompt
+        id: username
+        identifiers: {name: inmobot-signup-username}
+        attrs: {field_key: username, label: Usuario, type: username, required: true, order: 0}
+
+      - model: authentik_stages_prompt.prompt
+        id: name
+        identifiers: {name: inmobot-signup-name}
+        attrs: {field_key: name, label: Nombre completo, type: text, required: true, order: 1}
+
+      - model: authentik_stages_prompt.prompt
+        id: email
+        identifiers: {name: inmobot-signup-email}
+        attrs: {field_key: email, label: Correo electrónico, type: email, required: true, order: 2}
+
+      - model: authentik_stages_prompt.prompt
+        id: password
+        identifiers: {name: inmobot-signup-password}
+        attrs: {field_key: password, label: Contraseña, type: password, required: true, order: 3}
+
+      - model: authentik_stages_prompt.prompt
+        id: password-repeat
+        identifiers: {name: inmobot-signup-password-repeat}
+        attrs: {field_key: password_repeat, label: Repetí la contraseña, type: password, required: true, order: 4}
+
+      - model: authentik_policies_expression.expressionpolicy
+        id: validate-password
+        identifiers: {name: inmobot-signup-validate-password}
+        attrs:
+          expression: |
+            password = request.context.get("prompt_data", {}).get("password") or ""
+            if len(password) < 12:
+                ak_message("Usá al menos 12 caracteres.")
+                return False
+            return True
+
+      - model: authentik_policies_expression.expressionpolicy
+        id: validate-invitation
+        identifiers: {name: inmobot-signup-validate-invitation}
+        attrs:
+          expression: |
+            invite = request.context.get("invitation")
+            return bool(
+                invite and invite.flow and invite.flow.slug == "inmobot-signup"
+                and invite.single_use and invite.expiring and invite.expires and not invite.is_expired
+            )
+
+      - model: authentik_stages_prompt.promptstage
+        id: prompt
+        identifiers: {name: inmobot-signup-prompt}
+        attrs:
+          fields: [!KeyOf username, !KeyOf name, !KeyOf email, !KeyOf password, !KeyOf password-repeat]
+          validation_policies: [!KeyOf validate-password]
+
+      - model: authentik_stages_user_write.userwritestage
+        id: write
+        identifiers: {name: inmobot-signup-write}
+        attrs:
+          user_creation_mode: always_create
+          create_users_as_inactive: false
+          user_type: external
+          create_users_group: !KeyOf agents
+
+      - model: authentik_stages_redirect.redirectstage
+        id: redirect
+        identifiers: {name: inmobot-signup-redirect}
+        attrs:
+          mode: static
+          target_static: https://inmobot.irupeconsultores.com/ingresar/
+          keep_context: false
+
+      - model: authentik_flows.flowstagebinding
+        identifiers: {target: !KeyOf enrollment, order: 5}
+        attrs: {stage: !KeyOf invitation}
+
+      - model: authentik_flows.flowstagebinding
+        identifiers: {target: !KeyOf enrollment, order: 10}
+        attrs: {stage: !KeyOf prompt}
+
+      - model: authentik_flows.flowstagebinding
+        id: write-stage-binding
+        identifiers: {target: !KeyOf enrollment, order: 20}
+        attrs: {stage: !KeyOf write, evaluate_on_plan: false, re_evaluate_policies: true}
+
+      - model: authentik_policies.policybinding
+        identifiers: {target: !KeyOf write-stage-binding, policy: !KeyOf validate-invitation, order: 0}
+        attrs: {enabled: true, failure_result: false}
+
+      - model: authentik_flows.flowstagebinding
+        identifiers: {target: !KeyOf enrollment, order: 30}
+        attrs: {stage: !KeyOf redirect}
